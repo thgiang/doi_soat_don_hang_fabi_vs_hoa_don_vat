@@ -92,8 +92,8 @@ function iposRenderBanner(result, ctx) {
     '<button id="ipos-audit-hide" style="' + iposBtnCss('rgba(255,255,255,.25)', '#fff') + '">Ẩn</button>';
   if (result && !result.error) {
     html += '<span style="margin-left:auto;font-size:11px;opacity:.85">' +
-      (result.storesCount || 0) + ' cơ sở · ' + (result.cancelledCount || 0) + ' sửa/hủy · ' +
-      (result.invoiceCount || 0) + ' dòng HĐ · ' + iposEsc(iposFmtDate(result.time)) + '</span>';
+      '📅 Dữ liệu: <b>' + iposEsc(result.rangeText || '') + '</b> · ' +
+      (result.storesCount || 0) + ' cơ sở · chạy lúc ' + iposEsc(iposFmtDate(result.time)) + '</span>';
   }
   html += '</div>';
 
