@@ -61,36 +61,56 @@ function iposRenderBanner(result, ctx) {
   }
 
   const over = result.overIssued || [];
-  const n = over.length;
-  el.style.background = n > 0 ? '#b00020' : '#1b7a3d';
+  const missing = result.missing || [];
+  const nOver = over.length;
+  const nMiss = missing.length;
+  // Đỏ nếu có DƯ; cam nếu không dư nhưng có THIẾU; xanh nếu sạch cả hai
+  el.style.background = nOver > 0 ? '#b00020' : (nMiss > 0 ? '#b26a00' : '#1b7a3d');
 
-  let html = '';
-  if (n > 0) {
-    html += '🚨 <b>CÓ ' + n + ' HÓA ĐƠN DƯ</b> — đơn đã hủy/sửa nhưng hóa đơn VAT vẫn đã xuất:';
-    html += '<table style="width:100%;margin-top:8px;border-collapse:collapse;background:#fff;color:#222;border-radius:6px;overflow:hidden">';
-    html += '<tr style="background:#f3d6da;text-align:left">' +
-      '<th style="padding:5px 8px">Số HĐ</th><th style="padding:5px 8px">tran_id</th>' +
-      '<th style="padding:5px 8px">Ngày HĐ</th><th style="padding:5px 8px">Tiền</th>' +
-      '<th style="padding:5px 8px">Người mua</th><th style="padding:5px 8px">Trạng thái đơn</th></tr>';
-    for (const r of over) {
-      html += '<tr style="border-top:1px solid #eee">' +
-        '<td style="padding:5px 8px;font-weight:600">' + iposEsc(r.vat_invoice_number) + '</td>' +
-        '<td style="padding:5px 8px">' + iposEsc(r.tran_id) + '</td>' +
-        '<td style="padding:5px 8px">' + iposEsc(iposFmtDate(r.vat_invoice_date)) + '</td>' +
-        '<td style="padding:5px 8px;text-align:right">' + iposEsc(iposFmtMoney(r.total_amount)) + '</td>' +
-        '<td style="padding:5px 8px">' + iposEsc(r.buyer || '') + '</td>' +
-        '<td style="padding:5px 8px">' + iposEsc(r.order_status || '') + '</td></tr>';
-    }
-    html += '</table>';
+  let html = '<div style="font-size:14px;margin-bottom:4px"><b>🔎 Đối soát hóa đơn VAT (2 ngày)</b></div>';
+
+  // ----- Mục 1: Hóa đơn DƯ (đơn hủy/sửa mà vẫn xuất HĐ) -----
+  if (nOver > 0) {
+    html += '<div style="margin-top:6px">🚨 <b>CÓ ' + nOver + ' HÓA ĐƠN DƯ</b> — đơn đã hủy/sửa nhưng hóa đơn VAT vẫn đã xuất:</div>';
+    html += iposTable(
+      ['Số HĐ', 'tran_id', 'Ngày HĐ', 'Tiền', 'Người mua', 'Trạng thái đơn'],
+      over.map((r) => [
+        { v: r.vat_invoice_number, bold: true },
+        { v: r.tran_id },
+        { v: iposFmtDate(r.vat_invoice_date) },
+        { v: iposFmtMoney(r.total_amount), right: true },
+        { v: r.buyer || '' },
+        { v: r.order_status || '' },
+      ]),
+      '#f3d6da'
+    );
   } else {
-    html += '✅ <b>Không có hóa đơn dư</b> — mọi hóa đơn VAT đã xuất đều không nằm trong danh sách đơn hủy/sửa.';
+    html += '<div style="margin-top:6px">✅ <b>Không có hóa đơn dư.</b></div>';
   }
 
-  html += '<div style="margin-top:6px;font-size:12px;opacity:.9">' +
+  // ----- Mục 2: Đơn THIẾU hóa đơn (total>0 nhưng chưa xuất VAT) -----
+  if (nMiss > 0) {
+    html += '<div style="margin-top:10px">⚠️ <b>CÓ ' + nMiss + ' ĐƠN THIẾU HÓA ĐƠN</b> — có tiền (>0) nhưng chưa xuất VAT:</div>';
+    html += iposTable(
+      ['Mã đơn', 'tran_id', 'Tiền', 'Cơ sở', 'Ngày'],
+      missing.map((r) => [
+        { v: r.order_no || '', bold: true },
+        { v: r.tran_id },
+        { v: iposFmtMoney(r.total_amount), right: true },
+        { v: r.store_name || r.store_uid || '' },
+        { v: iposFmtDate(r.date) },
+      ]),
+      '#f5e3c0'
+    );
+  } else {
+    html += '<div style="margin-top:10px">✅ <b>Không sót hóa đơn nào.</b></div>';
+  }
+
+  html += '<div style="margin-top:8px;font-size:12px;opacity:.9">' +
     'Quét: ' + (result.rangeText || '') + ' · ' +
     (result.storesCount || 0) + ' cơ sở · ' +
     (result.cancelledCount || 0) + ' đơn sửa/hủy · ' +
-    (result.invoiceCount || 0) + ' hóa đơn VAT · ' +
+    (result.invoiceCount || 0) + ' dòng hóa đơn VAT · ' +
     'lúc ' + iposEsc(iposFmtDate(result.time)) + '</div>';
 
   // Khối debug: field của dòng sale-edit-delete đầu tiên (để chốt đúng field "đơn hủy")
@@ -121,4 +141,22 @@ function iposWireBtns(el, ctx) {
 function iposEsc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// headers: string[]; rows: Array<Array<{v, bold?, right?}>>; headBg: màu nền hàng tiêu đề
+function iposTable(headers, rows, headBg) {
+  let h = '<table style="width:100%;margin-top:6px;border-collapse:collapse;background:#fff;color:#222;border-radius:6px;overflow:hidden;font-size:12px">';
+  h += '<tr style="text-align:left;background:' + (headBg || '#eee') + '">';
+  for (const head of headers) h += '<th style="padding:5px 8px">' + iposEsc(head) + '</th>';
+  h += '</tr>';
+  for (const row of rows) {
+    h += '<tr style="border-top:1px solid #eee">';
+    for (const cell of row) {
+      const style = 'padding:5px 8px' + (cell.bold ? ';font-weight:600' : '') + (cell.right ? ';text-align:right' : '');
+      h += '<td style="' + style + '">' + iposEsc(cell.v) + '</td>';
+    }
+    h += '</tr>';
+  }
+  h += '</table>';
+  return h;
 }

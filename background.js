@@ -31,10 +31,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // async
   }
   if (msg && msg.action === 'auditDone') {
+    const over = msg.count || 0;
+    const miss = msg.missing || 0;
     if (msg.error) {
       notify('⚠️ Đối soát lỗi', String(msg.error));
-    } else if (msg.count > 0) {
-      notify('🚨 Có ' + msg.count + ' hóa đơn DƯ', 'Đơn đã hủy nhưng hóa đơn VAT vẫn đã xuất. Bấm để mở trang.');
+    } else if (over > 0 || miss > 0) {
+      const parts = [];
+      if (over > 0) parts.push(over + ' hóa đơn DƯ');
+      if (miss > 0) parts.push(miss + ' đơn THIẾU hóa đơn');
+      notify('🚨 ' + parts.join(' · '), 'Bấm để mở trang kiểm tra.');
     } else {
       chrome.notifications.clear(NOTIF_ID);
     }

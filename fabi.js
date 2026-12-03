@@ -141,14 +141,23 @@
 
         // Hóa đơn VAT
         const vats = await getAllPages('/api/v3/pos-cms/vat-invoice', base, creds, { results_per_page: 50 });
-        for (const v of vats) invoiceRows.push(v);
+        for (const v of vats) { v.__store = su; invoiceRows.push(v); }
       }
 
-      // Hóa đơn dư = hóa đơn ĐÃ xuất (có số HĐ) mà tran_id nằm trong danh sách đơn hủy
+      const isIssued = (v) => !!v.vat_invoice_number || v.is_sync_vat === 1 || v.is_sync_vat === '1';
+
+      // (1) Hóa đơn DƯ = hóa đơn ĐÃ xuất mà tran_id nằm trong danh sách đơn hủy/sửa
       const overIssued = [];
+      // (2) Đơn THIẾU hóa đơn = total_amount > 0 nhưng CHƯA xuất VAT
+      const missing = [];
+      let debugVatKeys = null;
       for (const v of invoiceRows) {
+        if (!debugVatKeys && v && typeof v === 'object') {
+          debugVatKeys = 'vat-invoice keys: ' + Object.keys(v).filter((k) => k !== '__store').join(', ');
+        }
         const tid = v && v.tran_id ? String(v.tran_id) : '';
-        const issued = !!(v.vat_invoice_number) || v.is_sync_vat === 1 || v.is_sync_vat === '1';
+        const issued = isIssued(v);
+
         if (tid && issued && cancelledMap.has(tid)) {
           const hit = cancelledMap.get(tid);
           overIssued.push({
@@ -161,12 +170,24 @@
             store_uid: hit.store_uid,
           });
         }
+
+        const total = Number(v.total_amount || 0);
+        if (total > 0 && !issued) {
+          missing.push({
+            order_no: v.list_tran_no || v.tran_no || tid,
+            tran_id: tid,
+            total_amount: total,
+            store_uid: v.__store || '',
+            date: v.tran_date || v.create_time || v.vat_invoice_date || null,
+          });
+        }
       }
 
       let note = debugSedKeys || '';
       if (!detectedCancelField) {
         note += '\n⚠️ Chưa dò được field "đơn hủy" — đang tính CẢ đơn sửa lẫn hủy. Gửi 1 dòng response sale-edit-delete để lọc đúng đơn hủy.';
       }
+      if (debugVatKeys) note += '\n' + debugVatKeys;
 
       await saveResult({
         time: Date.now(),
@@ -175,6 +196,7 @@
         cancelledCount: cancelledMap.size,
         invoiceCount: invoiceRows.length,
         overIssued,
+        missing,
         debugSedKeys: note,
       });
     } catch (e) {
@@ -186,8 +208,12 @@
     try { await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_RESULT]: result }); } catch (e) {}
     render(result);
     try {
-      const n = (result.overIssued || []).length;
-      chrome.runtime.sendMessage({ action: 'auditDone', count: n, error: result.error || null });
+      chrome.runtime.sendMessage({
+        action: 'auditDone',
+        count: (result.overIssued || []).length,
+        missing: (result.missing || []).length,
+        error: result.error || null,
+      });
     } catch (e) {}
     return result;
   }

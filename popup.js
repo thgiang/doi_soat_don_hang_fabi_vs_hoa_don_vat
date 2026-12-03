@@ -23,13 +23,18 @@ function render() {
     } else if (r.error) {
       summary.innerHTML = '<span class="bad">Lỗi: ' + esc(r.error) + '</span>';
     } else {
-      const n = (r.overIssued || []).length;
-      summary.innerHTML = n > 0
-        ? '<span class="big bad">🚨 ' + n + ' hóa đơn DƯ</span>'
-        : '<span class="big ok">✅ Không có hóa đơn dư</span>';
+      const nOver = (r.overIssued || []).length;
+      const nMiss = (r.missing || []).length;
+      const lineOver = nOver > 0
+        ? '<span class="big bad">🚨 ' + nOver + ' hóa đơn DƯ</span>'
+        : '<span class="ok">✅ Không có hóa đơn dư</span>';
+      const lineMiss = nMiss > 0
+        ? '<span class="big" style="color:#b26a00">⚠️ ' + nMiss + ' đơn THIẾU hóa đơn</span>'
+        : '<span class="ok">✅ Không sót hóa đơn</span>';
+      summary.innerHTML = lineOver + '<br>' + lineMiss;
       meta.innerHTML = 'Quét: ' + esc(r.rangeText || '') + '<br>' +
         (r.storesCount || 0) + ' cơ sở · ' + (r.cancelledCount || 0) + ' đơn sửa/hủy · ' +
-        (r.invoiceCount || 0) + ' hóa đơn · lúc ' + fmtDate(r.time);
+        (r.invoiceCount || 0) + ' dòng hóa đơn · lúc ' + fmtDate(r.time);
     }
 
     const nStores = Object.keys(stores).length;
