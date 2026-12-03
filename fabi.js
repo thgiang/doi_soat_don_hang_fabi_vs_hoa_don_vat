@@ -55,19 +55,30 @@
     return res.json();
   }
 
-  // Lấy hết các trang của một endpoint trả {data:[], total_pages:N}
+  // Lấy hết các trang của một endpoint trả {data:[], total_pages:N}.
+  // Bền với trường hợp API không trả total_pages: chạy tiếp tới khi trang rỗng/chưa đầy.
   async function getAllPages(path, baseParams, creds, extra) {
-    let page = 1, totalPages = 1, rows = [];
+    let page = 1, rows = [], pages = 0, lastTotalPages = null;
     const MAX = 50;
-    do {
+    const perPage = extra && extra.results_per_page ? Number(extra.results_per_page) : null;
+    while (page <= MAX) {
       const params = Object.assign({}, baseParams, { page }, extra || {});
       const r = await getJson(path, params, creds);
       const data = (r && r.data) || [];
       rows = rows.concat(data);
-      totalPages = (r && (r.total_pages || r.totalPages)) || 1;
+      pages++;
+      const tp = r && (r.total_pages || r.totalPages || r.total_page || (r.paging && r.paging.total_pages));
+      if (tp != null) lastTotalPages = tp;
+      if (tp) {
+        if (page >= tp) break;
+      } else {
+        if (data.length === 0) break;
+        if (perPage && data.length < perPage) break;
+        if (!perPage) break; // không có perPage lẫn total_pages -> coi như 1 trang
+      }
       page++;
-    } while (page <= totalPages && page <= MAX);
-    return rows;
+    }
+    return { rows, pages, totalPages: lastTotalPages };
   }
 
   // ---- 3) Phân loại đơn hủy (HEURISTIC — sẽ chốt chính xác khi có response mẫu) ----
@@ -115,6 +126,7 @@
       let invoiceRows = [];
       let debugSedKeys = null;
       let detectedCancelField = false;
+      const perStore = [];            // chẩn đoán từng cơ sở
 
       for (let si = 0; si < storeUids.length; si++) {
         const su = storeUids[si];
@@ -128,14 +140,15 @@
           start_date: start,
           end_date: end,
         };
-        if (!base.company_uid || !base.brand_uid) continue;
+        if (!base.company_uid || !base.brand_uid) { perStore.push(su + ': THIẾU company/brand_uid'); continue; }
 
         // Đơn sửa/hủy
-        const sed = await getAllPages('/api/v3/pos-cms/report/sale-edit-delete', base, creds, { store_open_at: 0 });
+        const sedRes = await getAllPages('/api/v3/pos-cms/report/sale-edit-delete', base, creds, { store_open_at: 0 });
+        const sed = sedRes.rows;
         sedTotal += sed.length;
         for (const row of sed) {
           if (!debugSedKeys && row && typeof row === 'object') {
-            debugSedKeys = 'keys: ' + Object.keys(row).join(', ');
+            debugSedKeys = 'sale-edit-delete keys: ' + Object.keys(row).join(', ');
           }
           const tid = row && row.tran_id;
           if (!tid) continue;
@@ -147,8 +160,12 @@
         }
 
         // Hóa đơn VAT
-        const vats = await getAllPages('/api/v3/pos-cms/vat-invoice', base, creds, { results_per_page: 50 });
+        const vatRes = await getAllPages('/api/v3/pos-cms/vat-invoice', base, creds, { results_per_page: 50 });
+        const vats = vatRes.rows;
         for (const v of vats) { v.__store = su; invoiceRows.push(v); }
+
+        perStore.push(su + ': sed=' + sed.length + '(trang ' + sedRes.pages + '/' + (sedRes.totalPages == null ? '?' : sedRes.totalPages) + ')' +
+          ' · vat=' + vats.length + '(trang ' + vatRes.pages + '/' + (vatRes.totalPages == null ? '?' : vatRes.totalPages) + ')');
       }
 
       const isIssued = (v) => !!v.vat_invoice_number || v.is_sync_vat === 1 || v.is_sync_vat === '1';
@@ -158,7 +175,10 @@
       // (2) Đơn THIẾU hóa đơn = total_amount > 0 nhưng CHƯA xuất VAT
       const missing = [];
       let debugVatKeys = null;
+      let cntIssued = 0, cntUnissued = 0, cntMoneyPos = 0;
       for (const v of invoiceRows) {
+        if (isIssued(v)) cntIssued++; else cntUnissued++;
+        if (Number(v.total_amount || 0) > 0) cntMoneyPos++;
         if (!debugVatKeys && v && typeof v === 'object') {
           debugVatKeys = 'vat-invoice keys: ' + Object.keys(v).filter((k) => k !== '__store').join(', ');
         }
@@ -190,11 +210,13 @@
         }
       }
 
-      let note = debugSedKeys || '';
-      if (!detectedCancelField) {
-        note += '\n⚠️ Chưa dò được field "đơn hủy" — đang tính CẢ đơn sửa lẫn hủy. Gửi 1 dòng response sale-edit-delete để lọc đúng đơn hủy.';
-      }
+      let note = 'Cơ sở quét (' + storeUids.length + '):\n' + perStore.join('\n');
+      note += '\nvat: đã xuất=' + cntIssued + ', chưa xuất=' + cntUnissued + ', có tiền(>0)=' + cntMoneyPos;
+      if (debugSedKeys) note += '\n' + debugSedKeys;
       if (debugVatKeys) note += '\n' + debugVatKeys;
+      if (!detectedCancelField && sedTotal > 0) {
+        note += '\n⚠️ Chưa dò được field "đơn hủy" — đang tính CẢ đơn sửa lẫn hủy.';
+      }
 
       await saveResult({
         time: Date.now(),
