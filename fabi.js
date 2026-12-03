@@ -91,9 +91,10 @@
 
   // ---- 4) Đối soát ----
   async function runAudit() {
-    const store = await chrome.storage.local.get([IPOS_AUDIT.STORAGE_CREDS, IPOS_AUDIT.STORAGE_STORES]);
+    const store = await chrome.storage.local.get([IPOS_AUDIT.STORAGE_CREDS, IPOS_AUDIT.STORAGE_STORES, IPOS_AUDIT.STORAGE_RANGE]);
     const creds = store[IPOS_AUDIT.STORAGE_CREDS];
     const stores = store[IPOS_AUDIT.STORAGE_STORES] || {};
+    const override = store[IPOS_AUDIT.STORAGE_RANGE];
     if (!creds || !creds.authorization) {
       return saveResult({ error: 'Chưa bắt được token fabi. Hãy mở một báo cáo bất kỳ trên fabi rồi chạy lại.' });
     }
@@ -102,7 +103,8 @@
       return saveResult({ error: 'Chưa thấy cửa hàng nào. Mở báo cáo của từng cơ sở trên fabi một lần để extension ghi nhớ store_uid.' });
     }
 
-    const { start, end } = iposAuditDateRange();
+    const range = (override && iposYmdToRange(override.startYmd, override.endYmd)) || iposAuditDefaultRange();
+    const { start, end } = range;
     const rangeText = iposFmtDate(start) + ' → ' + iposFmtDate(end);
 
     try {

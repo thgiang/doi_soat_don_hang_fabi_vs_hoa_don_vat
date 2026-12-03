@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "iPOS - Đối soát đơn hủy còn xuất hóa đơn",
-  "version": "0.2",
+  "version": "0.3",
   "description": "Đối soát hóa đơn VAT iPOS: dò hóa đơn DƯ (đơn đã hủy nhưng vẫn xuất) và đơn THIẾU hóa đơn (có tiền nhưng chưa xuất VAT) trong 2 ngày. Hiển thị lên đầu trang invoice.ipos.vn và fabi.ipos.vn.",
   "permissions": ["storage", "alarms", "tabs", "notifications"],
   "host_permissions": [
