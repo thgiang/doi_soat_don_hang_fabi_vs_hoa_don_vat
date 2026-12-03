@@ -115,9 +115,8 @@ function iposRenderBanner(result, ctx) {
     html += '<div style="margin-top:10px;color:' + IPOS_COL.bad + '">⚠️ Lỗi: ' + iposEsc(result.error) + '</div>';
   } else {
     const over = result.overIssued || [], missing = result.missing || [];
-    html += '<div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:10px">';
 
-    html += '<div style="flex:1 1 380px;min-width:320px">';
+    html += '<div style="margin-top:10px">';
     if (over.length > 0) {
       html += '<div style="color:' + IPOS_COL.bad + ';font-weight:700;font-size:14px">🚨 Hóa đơn DƯ (' + over.length + ') — đơn đã hủy mà vẫn xuất HĐ</div>';
       html += iposTable(['Số HĐ', 'Ngày', 'Tiền', 'Người mua', 'Cơ sở', 'tran_id'],
@@ -131,7 +130,7 @@ function iposRenderBanner(result, ctx) {
     }
     html += '</div>';
 
-    html += '<div style="flex:1 1 380px;min-width:320px">';
+    html += '<div style="margin-top:16px">';
     if (missing.length > 0) {
       html += '<div style="color:' + IPOS_COL.warn + ';font-weight:700;font-size:14px">⚠️ Đơn THIẾU hóa đơn (' + missing.length + ') — có tiền nhưng chưa xuất VAT</div>';
       html += iposTable(['Mã đơn', 'Tiền', 'Cơ sở', 'Ngày', 'tran_id'],
@@ -142,7 +141,7 @@ function iposRenderBanner(result, ctx) {
     } else {
       html += '<div style="color:' + IPOS_COL.ok + ';font-weight:700">✅ Không sót hóa đơn nào.</div>';
     }
-    html += '</div></div>';
+    html += '</div>';
   }
 
   if (result && result.debugSedKeys) {
