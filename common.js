@@ -46,7 +46,7 @@ function iposEnsureEls(ctx) {
     ribbon = document.createElement('div');
     ribbon.id = IPOS_AUDIT.BANNER_ID;
     ribbon.style.cssText =
-      'position:fixed;bottom:16px;right:16px;z-index:2147483647;cursor:pointer;' +
+      'position:fixed;bottom:16px;left:16px;z-index:2147483647;cursor:pointer;' +
       'font:600 13px/1.3 system-ui,Arial,sans-serif;color:#fff;padding:9px 14px;' +
       'border-radius:999px;box-shadow:0 3px 12px rgba(0,0,0,.35);user-select:none;max-width:320px';
     document.body.appendChild(ribbon);
