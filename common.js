@@ -18,13 +18,14 @@ function iposAuditDefaultRange(nowMs) {
   return { start: today0 - 86400000, end: today0 + 86400000 - 1 };
 }
 
-// Chuyển override 'YYYY-MM-DD' -> epoch ms (theo giờ +7). Trả null nếu không hợp lệ.
-function iposYmdToRange(startYmd, endYmd) {
-  if (!startYmd || !endYmd) return null;
+// Ngày bắt đầu 'YYYY-MM-DD' + số ngày liền sau -> epoch ms (giờ +7).
+// following = 0 -> đúng 1 ngày; following = 1 -> 2 ngày (ngày bắt đầu + 1 ngày sau). Trả null nếu sai.
+function iposRangeFromStart(startYmd, following) {
+  if (!startYmd) return null;
   const s = Date.parse(startYmd + 'T00:00:00.000+07:00');
-  const e = Date.parse(endYmd + 'T23:59:59.999+07:00');
-  if (isNaN(s) || isNaN(e) || e < s) return null;
-  return { start: s, end: e };
+  if (isNaN(s)) return null;
+  const f = Math.max(0, parseInt(following, 10) || 0);
+  return { start: s, end: s + (f + 1) * 86400000 - 1 };
 }
 
 // epoch ms -> 'YYYY-MM-DD' theo giờ +7 (để đổ vào <input type=date>)
@@ -73,17 +74,20 @@ function iposRenderBanner(result, ctx) {
   }
   el.style.background = bg;
 
-  // --- Hàng điều khiển (1 dòng): tiêu đề + chọn ngày + nút ---
+  // --- Hàng điều khiển (1 dòng): tiêu đề + ngày bắt đầu + số ngày liền sau + nút ---
   const def = iposAuditDefaultRange();
-  const fromYmd = result && result.start ? iposMsToYmd(result.start) : iposMsToYmd(def.start);
-  const toYmd = result && result.end ? iposMsToYmd(result.end) : iposMsToYmd(def.end);
+  const startYmd = result && result.start ? iposMsToYmd(result.start) : iposMsToYmd(def.start);
+  const following = (result && result.start && result.end)
+    ? Math.max(0, Math.round((result.end - result.start + 1) / 86400000) - 1)
+    : 1;
+  const inpCss = 'color:#111;background:#fff;border:0;border-radius:4px;padding:3px 6px;font-size:12px;';
 
   let html = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px">' +
     '<b style="font-size:14px">🔎 Đối soát hóa đơn VAT</b>' +
-    '<label style="font-size:12px">Từ <input type="date" id="ipos-from" value="' + fromYmd + '" style="font-size:12px"></label>' +
-    '<label style="font-size:12px">đến <input type="date" id="ipos-to" value="' + toYmd + '" style="font-size:12px"></label>' +
+    '<label style="font-size:12px;color:#fff">Ngày bắt đầu <input type="date" id="ipos-start" value="' + startYmd + '" style="' + inpCss + '"></label>' +
+    '<label style="font-size:12px;color:#fff">+ số ngày liền sau <input type="number" id="ipos-days" min="0" value="' + following + '" style="' + inpCss + 'width:52px;text-align:center"></label>' +
     '<button id="ipos-audit-run" style="' + iposBtnCss('#fff', '#111') + '">↻ Chạy</button>' +
-    '<button id="ipos-audit-2d" style="' + iposBtnCss('rgba(255,255,255,.25)', '#fff') + '">2 ngày</button>' +
+    '<button id="ipos-audit-2d" style="' + iposBtnCss('rgba(255,255,255,.25)', '#fff') + '">Mặc định</button>' +
     '<button id="ipos-audit-hide" style="' + iposBtnCss('rgba(255,255,255,.25)', '#fff') + '">Ẩn</button>';
   if (result && !result.error) {
     html += '<span style="margin-left:auto;font-size:11px;opacity:.85">' +
@@ -168,13 +172,13 @@ function iposWireBtns(el, ctx) {
   const run = el.querySelector('#ipos-audit-run');
   const quick2 = el.querySelector('#ipos-audit-2d');
   const hide = el.querySelector('#ipos-audit-hide');
-  const from = el.querySelector('#ipos-from');
-  const to = el.querySelector('#ipos-to');
+  const startInp = el.querySelector('#ipos-start');
+  const daysInp = el.querySelector('#ipos-days');
 
-  async function triggerWithRange(startYmd, endYmd) {
+  async function triggerWithRange(startYmd, following) {
     try {
-      if (startYmd && endYmd) {
-        await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_RANGE]: { startYmd, endYmd } });
+      if (startYmd) {
+        await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_RANGE]: { startYmd, following } });
       } else {
         await chrome.storage.local.remove(IPOS_AUDIT.STORAGE_RANGE);
       }
@@ -182,12 +186,16 @@ function iposWireBtns(el, ctx) {
     if (typeof ctx.onRun === 'function') ctx.onRun();
   }
 
-  if (run) run.onclick = () => triggerWithRange(from && from.value, to && to.value);
+  if (run) run.onclick = () => triggerWithRange(
+    startInp && startInp.value,
+    daysInp ? daysInp.value : 1
+  );
   if (quick2) quick2.onclick = () => {
     const d = iposAuditDefaultRange();
-    if (from) from.value = iposMsToYmd(d.start);
-    if (to) to.value = iposMsToYmd(d.end);
-    triggerWithRange(null, null);
+    const ymd = iposMsToYmd(d.start);
+    if (startInp) startInp.value = ymd;
+    if (daysInp) daysInp.value = 1;
+    triggerWithRange(ymd, 1);
   };
   if (hide) hide.onclick = () => { el.style.display = 'none'; };
 }
@@ -199,14 +207,15 @@ function iposEsc(s) {
 
 // headers: string[]; rows: Array<Array<{v, bold?, right?, small?}>>; headBg: màu nền hàng tiêu đề
 function iposTable(headers, rows, headBg) {
-  let h = '<table style="width:100%;margin-top:4px;border-collapse:collapse;background:#fff;color:#222;border-radius:6px;overflow:hidden;font-size:12px;table-layout:auto">';
+  const cellBorder = ';border:1px solid #c9c9c9';
+  let h = '<table style="width:100%;margin-top:4px;border-collapse:collapse;background:#fff;color:#222;font-size:12px;table-layout:auto;border:1px solid #c9c9c9">';
   h += '<tr style="text-align:left;background:' + (headBg || '#eee') + '">';
-  for (const head of headers) h += '<th style="padding:4px 8px">' + iposEsc(head) + '</th>';
+  for (const head of headers) h += '<th style="padding:4px 8px;font-weight:700' + cellBorder + '">' + iposEsc(head) + '</th>';
   h += '</tr>';
   for (const row of rows) {
-    h += '<tr style="border-top:1px solid #eee">';
+    h += '<tr>';
     for (const cell of row) {
-      let style = 'padding:4px 8px' + (cell.bold ? ';font-weight:600' : '') + (cell.right ? ';text-align:right' : '');
+      let style = 'padding:4px 8px' + cellBorder + (cell.bold ? ';font-weight:600' : '') + (cell.right ? ';text-align:right' : '');
       if (cell.small) style += ';font-size:10px;color:#888;word-break:break-all';
       h += '<td style="' + style + '">' + iposEsc(cell.v) + '</td>';
     }

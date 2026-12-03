@@ -103,7 +103,7 @@
       return saveResult({ error: 'Chưa thấy cửa hàng nào. Mở báo cáo của từng cơ sở trên fabi một lần để extension ghi nhớ store_uid.' });
     }
 
-    const range = (override && iposYmdToRange(override.startYmd, override.endYmd)) || iposAuditDefaultRange();
+    const range = (override && iposRangeFromStart(override.startYmd, override.following)) || iposAuditDefaultRange();
     const { start, end } = range;
     const rangeText = iposFmtDate(start) + ' → ' + iposFmtDate(end);
 
