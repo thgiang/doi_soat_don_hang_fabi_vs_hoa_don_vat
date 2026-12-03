@@ -5,7 +5,8 @@ const IPOS_AUDIT = {
   STORAGE_CREDS: 'ipos_audit_creds',     // {authorization, access_token, fabi_type, timezone, company_uid, brand_uid}
   STORAGE_STORES: 'ipos_audit_stores',   // { store_uid: {brand_uid, company_uid, ts} }
   STORAGE_RESULT: 'ipos_audit_result',   // kết quả đối soát gần nhất
-  STORAGE_RANGE: 'ipos_audit_range',     // override khoảng ngày { startYmd, endYmd } hoặc null
+  STORAGE_RANGE: 'ipos_audit_range',     // override khoảng ngày { startYmd, following } hoặc null
+  STORAGE_PROGRESS: 'ipos_audit_progress', // tiến độ đang chạy { done, total, ts } hoặc null
   TZ_MS: 7 * 3600 * 1000,                // Asia/Bangkok, trùng x-client-timezone 25200000
   BANNER_ID: 'ipos-cancel-audit-banner',
 };
@@ -176,6 +177,7 @@ function iposWireBtns(el, ctx) {
   const daysInp = el.querySelector('#ipos-days');
 
   async function triggerWithRange(startYmd, following) {
+    iposStartLoading();
     try {
       if (startYmd) {
         await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_RANGE]: { startYmd, following } });
@@ -203,6 +205,34 @@ function iposWireBtns(el, ctx) {
 function iposEsc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// Dòng trạng thái tải (tạo nếu chưa có). Tồn tại cho tới lần render kết quả kế tiếp.
+function iposStatusEl() {
+  const banner = document.getElementById(IPOS_AUDIT.BANNER_ID);
+  if (!banner) return null;
+  let st = banner.querySelector('#ipos-audit-status');
+  if (!st) {
+    st = document.createElement('div');
+    st.id = 'ipos-audit-status';
+    st.style.cssText = 'margin-top:8px;font-size:13px;font-weight:600;background:rgba(0,0,0,.18);' +
+      'padding:6px 10px;border-radius:6px;display:inline-block';
+    banner.appendChild(st);
+  }
+  return st;
+}
+function iposStartLoading() {
+  const banner = document.getElementById(IPOS_AUDIT.BANNER_ID);
+  if (banner) {
+    const run = banner.querySelector('#ipos-audit-run');
+    if (run) { run.textContent = '⏳ Đang chạy...'; run.disabled = true; run.style.opacity = '.6'; run.style.cursor = 'wait'; }
+  }
+  const st = iposStatusEl();
+  if (st) st.textContent = '⏳ Đang tải dữ liệu từ posapi.ipos.vn...';
+}
+function iposShowProgress(done, total) {
+  const st = iposStatusEl();
+  if (st) st.textContent = '⏳ Đang quét cơ sở ' + done + '/' + total + '...';
 }
 
 // headers: string[]; rows: Array<Array<{v, bold?, right?, small?}>>; headBg: màu nền hàng tiêu đề

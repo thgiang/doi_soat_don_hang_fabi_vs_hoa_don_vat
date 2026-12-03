@@ -28,8 +28,12 @@
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[IPOS_AUDIT.STORAGE_RESULT]) {
+    if (area !== 'local') return;
+    if (changes[IPOS_AUDIT.STORAGE_RESULT]) {
       render(changes[IPOS_AUDIT.STORAGE_RESULT].newValue || null);
+    } else if (changes[IPOS_AUDIT.STORAGE_PROGRESS]) {
+      const p = changes[IPOS_AUDIT.STORAGE_PROGRESS].newValue;
+      if (p) iposShowProgress(p.done, p.total);
     }
   });
 

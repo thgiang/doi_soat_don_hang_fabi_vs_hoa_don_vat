@@ -107,6 +107,8 @@
     const { start, end } = range;
     const rangeText = iposFmtDate(start) + ' → ' + iposFmtDate(end);
 
+    iposStartLoading();
+
     try {
       let cancelledMap = new Map();   // tran_id -> {label, store_uid}
       let sedTotal = 0;
@@ -114,7 +116,10 @@
       let debugSedKeys = null;
       let detectedCancelField = false;
 
-      for (const su of storeUids) {
+      for (let si = 0; si < storeUids.length; si++) {
+        const su = storeUids[si];
+        iposShowProgress(si + 1, storeUids.length);
+        try { await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_PROGRESS]: { done: si + 1, total: storeUids.length, ts: Date.now() } }); } catch (e) {}
         const meta = stores[su] || {};
         const base = {
           company_uid: meta.company_uid || creds.company_uid,
@@ -207,6 +212,7 @@
   }
 
   async function saveResult(result) {
+    try { await chrome.storage.local.remove(IPOS_AUDIT.STORAGE_PROGRESS); } catch (e) {}
     try { await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_RESULT]: result }); } catch (e) {}
     render(result);
     try {
