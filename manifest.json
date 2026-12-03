@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "iPOS - Đối soát đơn hủy còn xuất hóa đơn",
+  "version": "0.1",
+  "description": "Dò các đơn đã HỦY trên fabi.ipos.vn mà vẫn còn hóa đơn VAT đã xuất (xuất dư). Hiển thị kết quả lên đầu trang invoice.ipos.vn và fabi.ipos.vn.",
+  "permissions": ["storage", "alarms", "tabs", "notifications"],
+  "host_permissions": [
+    "*://fabi.ipos.vn/*",
+    "*://posapi.ipos.vn/*",
+    "*://invoice.ipos.vn/*"
+  ],
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Đối soát đơn hủy iPOS",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://fabi.ipos.vn/*"],
+      "js": ["capture.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://fabi.ipos.vn/*"],
+      "js": ["common.js", "fabi.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://invoice.ipos.vn/*"],
+      "js": ["common.js", "invoice.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

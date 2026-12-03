@@ -1,0 +1,9 @@
+# Response mẫu từ API chứa dữ liệu khách hàng (tên, MST, PII) — KHÔNG commit
+sample_*.json
+*.response.json
+
+# Lặt vặt
+.DS_Store
+Thumbs.db
+node_modules/
+*.log

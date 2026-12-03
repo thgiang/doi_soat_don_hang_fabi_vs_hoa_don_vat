@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px/1.5 system-ui, Arial, sans-serif; width: 320px; margin: 0; padding: 12px; }
+  h1 { font-size: 13px; margin: 0 0 8px; }
+  .row { margin: 4px 0; color: #333; }
+  .muted { color: #777; }
+  .big { font-weight: 700; font-size: 15px; }
+  .ok { color: #1b7a3d; } .bad { color: #b00020; }
+  button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 6px;
+           background: #1b6fd6; color: #fff; font-weight: 600; cursor: pointer; }
+  button:active { opacity: .85; }
+  code { font-size: 11px; color: #555; word-break: break-all; }
+</style>
+</head>
+<body>
+  <h1>Đối soát đơn hủy còn xuất hóa đơn</h1>
+  <div class="row" id="summary">Đang tải...</div>
+  <div class="row muted" id="meta"></div>
+  <div class="row muted" id="creds"></div>
+  <button id="run">↻ Chạy đối soát ngay</button>
+  <script src="popup.js"></script>
+</body>
+</html>
