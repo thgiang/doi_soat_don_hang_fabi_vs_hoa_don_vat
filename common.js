@@ -87,11 +87,11 @@ function iposRenderBanner(result, ctx) {
   els.ribbon.style.background = info.color;
   els.ribbon.innerHTML = iposEsc(info.text) + ' <span style="opacity:.75;font-weight:400">›</span>';
 
-  // Nội dung overlay
+  // Nội dung overlay — "Ngày bắt đầu" LUÔN lấy mặc định theo ngày hiện tại (không khôi
+  // phục từ result/storage), để mỗi lần mở là một khoảng mới theo đúng hôm nay.
   const def = iposAuditDefaultRange();
-  const startYmd = result && result.start ? iposMsToYmd(result.start) : iposMsToYmd(def.start);
-  const following = (result && result.start && result.end)
-    ? Math.max(0, Math.round((result.end - result.start + 1) / 86400000) - 1) : 1;
+  const startYmd = iposMsToYmd(def.start);
+  const following = 1;
   const inpCss = 'color:#111;background:#fff;border:1px solid #bbb;border-radius:4px;padding:4px 6px;font-size:13px;';
 
   let html = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-bottom:1px solid #eee;padding-bottom:10px">' +

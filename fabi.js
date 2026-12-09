@@ -121,6 +121,9 @@
     const creds = store[IPOS_AUDIT.STORAGE_CREDS];
     const accStores = store[IPOS_AUDIT.STORAGE_STORES] || {};
     const override = store[IPOS_AUDIT.STORAGE_RANGE];
+    // Ngày tùy chọn chỉ dùng 1 LẦN: xóa ngay để các lần tự chạy sau (mở lại tab fabi,
+    // alarm nền...) quay về khoảng mặc định theo ngày hiện tại, không "nhớ" ngày đã test.
+    if (override) { try { await chrome.storage.local.remove(IPOS_AUDIT.STORAGE_RANGE); } catch (e) {} }
     if (!creds || !creds.authorization) {
       return saveResult({ error: 'Chưa bắt được token fabi. Hãy mở một báo cáo bất kỳ trên fabi rồi chạy lại.' });
     }
