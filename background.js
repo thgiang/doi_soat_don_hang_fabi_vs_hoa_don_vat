@@ -30,6 +30,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     runInFabiTab(sendResponse);
     return true; // async
   }
+  // Proxy gọi posapi.ipos.vn TỪ service worker: có host_permissions nên KHÔNG dính CORS
+  // (content-script gọi thẳng hay bị 'Failed to fetch' khi iPOS đổi CORS).
+  if (msg && msg.action === 'apiGet' && msg.url) {
+    fetch(msg.url, { method: 'GET', headers: msg.headers || {}, credentials: 'include' })
+      .then(async (res) => {
+        let body = '';
+        try { body = await res.text(); } catch (e) {}
+        sendResponse({ ok: res.ok, status: res.status, body: body });
+      })
+      .catch((e) => sendResponse({ ok: false, status: 0, error: String((e && e.message) || e) }));
+    return true; // async
+  }
   if (msg && msg.action === 'auditDone') {
     const over = msg.count || 0;
     const miss = msg.missing || 0;

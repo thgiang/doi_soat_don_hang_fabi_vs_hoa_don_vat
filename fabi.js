@@ -47,28 +47,49 @@
     };
   }
 
+  // Gọi posapi QUA background service worker (có host_permissions -> không dính CORS).
+  function bgApiGet(url, headers) {
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.runtime.sendMessage({ action: 'apiGet', url: url, headers: headers }, (resp) => {
+          if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+          if (!resp) return reject(new Error('Không nhận được phản hồi từ background'));
+          resolve(resp);
+        });
+      } catch (e) { reject(e); }
+    });
+  }
+
   async function getJson(path, params, creds) {
     const u = new URL('https://posapi.ipos.vn' + path);
     for (const k of Object.keys(params)) u.searchParams.set(k, params[k]);
+    const url = u.toString();
+    const headers = apiHeaders(creds);
     const TRIES = 3;
     let lastErr = null;
     for (let attempt = 1; attempt <= TRIES; attempt++) {
-      let res;
+      let resp;
       try {
-        res = await fetch(u.toString(), { method: 'GET', headers: apiHeaders(creds), credentials: 'include' });
-      } catch (netErr) {
-        // Lỗi mạng -> thử lại
-        lastErr = netErr;
+        resp = await bgApiGet(url, headers);
+      } catch (e) {
+        lastErr = e;
         if (attempt < TRIES) { await new Promise((r) => setTimeout(r, 600 * attempt)); continue; }
         throw lastErr;
       }
-      if (res.ok) return res.json();
-      // Lỗi HTTP: đọc ít body để biết lý do
-      let body = '';
-      try { body = (await res.text()).slice(0, 160).replace(/\s+/g, ' ').trim(); } catch (e) {}
-      lastErr = new Error('HTTP ' + res.status + ' @ ' + path + (body ? ' — ' + body : ''));
-      // 5xx/429 là lỗi tạm thời phía server -> thử lại; 4xx thì lỗi cố định -> ném luôn
-      if ((res.status >= 500 || res.status === 429) && attempt < TRIES) {
+      if (resp.ok) {
+        try { return JSON.parse(resp.body || 'null'); }
+        catch (e) { throw new Error('JSON lỗi @ ' + path); }
+      }
+      // status 0 = lỗi mạng ở background (Failed to fetch...) -> thử lại
+      if (!resp.status) {
+        lastErr = new Error((resp.error || 'Failed to fetch') + ' @ ' + path);
+        if (attempt < TRIES) { await new Promise((r) => setTimeout(r, 600 * attempt)); continue; }
+        throw lastErr;
+      }
+      const body = (resp.body || '').slice(0, 160).replace(/\s+/g, ' ').trim();
+      lastErr = new Error('HTTP ' + resp.status + ' @ ' + path + (body ? ' — ' + body : ''));
+      // 5xx/429 tạm thời -> thử lại; 4xx cố định -> ném luôn
+      if ((resp.status >= 500 || resp.status === 429) && attempt < TRIES) {
         await new Promise((r) => setTimeout(r, 600 * attempt));
         continue;
       }
