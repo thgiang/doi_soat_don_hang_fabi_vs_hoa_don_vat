@@ -326,7 +326,9 @@
 
   async function init() {
     const s = await chrome.storage.local.get(IPOS_AUDIT.STORAGE_RESULT);
-    render(s[IPOS_AUDIT.STORAGE_RESULT] || null);
+    const last = s[IPOS_AUDIT.STORAGE_RESULT];
+    // Lúc mở: KHÔNG hiện lại lỗi cũ còn lưu (sẽ tự chạy lại ngay); chỉ hiện kết quả tốt.
+    render(last && !last.error ? last : null);
     // Tự chạy sau khi có token (chờ capture.js bắt được)
     setTimeout(async () => {
       const c = await chrome.storage.local.get(IPOS_AUDIT.STORAGE_CREDS);

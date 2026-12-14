@@ -24,7 +24,9 @@
 
   async function init() {
     const s = await chrome.storage.local.get(IPOS_AUDIT.STORAGE_RESULT);
-    render(s[IPOS_AUDIT.STORAGE_RESULT] || null);
+    const last = s[IPOS_AUDIT.STORAGE_RESULT];
+    // Lúc mở: bỏ qua lỗi cũ còn lưu, chỉ hiện kết quả tốt gần nhất (hoặc "chưa chạy").
+    render(last && !last.error ? last : null);
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
