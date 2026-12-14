@@ -50,9 +50,31 @@
   async function getJson(path, params, creds) {
     const u = new URL('https://posapi.ipos.vn' + path);
     for (const k of Object.keys(params)) u.searchParams.set(k, params[k]);
-    const res = await fetch(u.toString(), { method: 'GET', headers: apiHeaders(creds), credentials: 'include' });
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' @ ' + path);
-    return res.json();
+    const TRIES = 3;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= TRIES; attempt++) {
+      let res;
+      try {
+        res = await fetch(u.toString(), { method: 'GET', headers: apiHeaders(creds), credentials: 'include' });
+      } catch (netErr) {
+        // Lỗi mạng -> thử lại
+        lastErr = netErr;
+        if (attempt < TRIES) { await new Promise((r) => setTimeout(r, 600 * attempt)); continue; }
+        throw lastErr;
+      }
+      if (res.ok) return res.json();
+      // Lỗi HTTP: đọc ít body để biết lý do
+      let body = '';
+      try { body = (await res.text()).slice(0, 160).replace(/\s+/g, ' ').trim(); } catch (e) {}
+      lastErr = new Error('HTTP ' + res.status + ' @ ' + path + (body ? ' — ' + body : ''));
+      // 5xx/429 là lỗi tạm thời phía server -> thử lại; 4xx thì lỗi cố định -> ném luôn
+      if ((res.status >= 500 || res.status === 429) && attempt < TRIES) {
+        await new Promise((r) => setTimeout(r, 600 * attempt));
+        continue;
+      }
+      throw lastErr;
+    }
+    throw lastErr;
   }
 
   // Lấy hết các trang của một endpoint trả {data:[], total_pages:N}.
@@ -156,64 +178,86 @@
       let sedTotal = 0, issuedTotal = 0, notSyncTotal = 0;
       let debugSedKeys = null, debugNsvKeys = null, detectedCancelField = false;
       const perStore = [];
+      const warnings = [];              // lỗi theo từng cửa hàng/endpoint (không làm hỏng cả run)
 
       for (let si = 0; si < storeList.length; si++) {
         const su = storeList[si].uid;
+        const sName = (storeName[su] || su);
         iposShowProgress(si + 1, storeList.length);
         try { await chrome.storage.local.set({ [IPOS_AUDIT.STORAGE_PROGRESS]: { done: si + 1, total: storeList.length, ts: Date.now() } }); } catch (e) {}
         const base = { company_uid: creds.company_uid, brand_uid: creds.brand_uid, store_uid: su, start_date: start, end_date: end };
+        let sedN = '?', vatN = '?', nsvN = '?';
 
         // (a) Đơn sửa/hủy -> tập tran_id hủy
-        const sedRes = await getAllPages('/api/v3/pos-cms/report/sale-edit-delete', base, creds, { store_open_at: 0 });
-        sedTotal += sedRes.rows.length;
-        for (const row of sedRes.rows) {
-          if (!debugSedKeys && row && typeof row === 'object') debugSedKeys = 'sale-edit-delete keys: ' + Object.keys(row).join(', ');
-          const tid = row && row.tran_id;
-          if (!tid) continue;
-          const cls = classifyOrder(row);
-          if (cls.cancelled !== null) detectedCancelField = true;
-          if (cls.cancelled === false) continue;
-          cancelledMap.set(String(tid), { label: cls.label, store_uid: su });
+        try {
+          const sedRes = await getAllPages('/api/v3/pos-cms/report/sale-edit-delete', base, creds, { store_open_at: 0 });
+          sedTotal += sedRes.rows.length;
+          sedN = sedRes.rows.length;
+          for (const row of sedRes.rows) {
+            if (!debugSedKeys && row && typeof row === 'object') debugSedKeys = 'sale-edit-delete keys: ' + Object.keys(row).join(', ');
+            const tid = row && row.tran_id;
+            if (!tid) continue;
+            const cls = classifyOrder(row);
+            if (cls.cancelled !== null) detectedCancelField = true;
+            if (cls.cancelled === false) continue;
+            cancelledMap.set(String(tid), { label: cls.label, store_uid: su });
+          }
+        } catch (e) {
+          warnings.push(sName + ' · sửa/hủy: ' + String(e && e.message || e));
         }
 
         // (b) Hóa đơn VAT ĐÃ xuất -> để dò hóa đơn DƯ (đơn hủy mà vẫn có HĐ)
-        const vatRes = await getAllPages('/api/v3/pos-cms/vat-invoice', base, creds, { results_per_page: 50 });
-        issuedTotal += vatRes.rows.length;
-        for (const v of vatRes.rows) {
-          const tid = v && v.tran_id ? String(v.tran_id) : '';
-          if (tid && cancelledMap.has(tid)) {
-            const hit = cancelledMap.get(tid);
-            overIssued.push({
-              vat_invoice_number: v.vat_invoice_number || '(chưa có số)',
-              tran_id: tid,
-              vat_invoice_date: v.vat_invoice_date || null,
-              total_amount: v.total_amount || 0,
-              buyer: v.inv_buyerLegalName || v.inv_buyerDisplayName || '',
-              order_status: /delete|cancel|void/i.test(hit.label || '') ? 'Đã hủy' : (hit.label || ''),
-              store_name: storeName[su] || su,
-            });
+        try {
+          const vatRes = await getAllPages('/api/v3/pos-cms/vat-invoice', base, creds, { results_per_page: 50 });
+          issuedTotal += vatRes.rows.length;
+          vatN = vatRes.rows.length;
+          for (const v of vatRes.rows) {
+            const tid = v && v.tran_id ? String(v.tran_id) : '';
+            if (tid && cancelledMap.has(tid)) {
+              const hit = cancelledMap.get(tid);
+              overIssued.push({
+                vat_invoice_number: v.vat_invoice_number || '(chưa có số)',
+                tran_id: tid,
+                vat_invoice_date: v.vat_invoice_date || null,
+                total_amount: v.total_amount || 0,
+                buyer: v.inv_buyerLegalName || v.inv_buyerDisplayName || '',
+                order_status: /delete|cancel|void/i.test(hit.label || '') ? 'Đã hủy' : (hit.label || ''),
+                store_name: sName,
+              });
+            }
           }
+        } catch (e) {
+          warnings.push(sName + ' · HĐ đã xuất: ' + String(e && e.message || e));
         }
 
         // (c) Đơn CHƯA xuất VAT, total>0 -> hóa đơn THIẾU
-        const nsvRes = await getAllPages('/api/v3/pos-client/sale-not-sync-vat', base, creds, { results_per_page: 50 });
-        for (const o of nsvRes.rows) {
-          if (!debugNsvKeys && o && typeof o === 'object') debugNsvKeys = 'sale-not-sync-vat keys: ' + Object.keys(o).join(', ');
-          notSyncTotal++;
-          const total = Number(o.total_amount || 0);
-          if (total > 0) {
-            missing.push({
-              order_no: o.foodbook_order_id || o.tran_no || o.tran_id || '',
-              tran_id: o.tran_id || '',
-              total_amount: total,
-              store_name: storeName[su] || su,
-              date: o.tran_date || o.start_date || o.created_at || null,
-            });
+        try {
+          const nsvRes = await getAllPages('/api/v3/pos-client/sale-not-sync-vat', base, creds, { results_per_page: 50 });
+          nsvN = nsvRes.rows.length;
+          for (const o of nsvRes.rows) {
+            if (!debugNsvKeys && o && typeof o === 'object') debugNsvKeys = 'sale-not-sync-vat keys: ' + Object.keys(o).join(', ');
+            notSyncTotal++;
+            const total = Number(o.total_amount || 0);
+            if (total > 0) {
+              missing.push({
+                order_no: o.foodbook_order_id || o.tran_no || o.tran_id || '',
+                tran_id: o.tran_id || '',
+                total_amount: total,
+                store_name: sName,
+                date: o.tran_date || o.start_date || o.created_at || null,
+              });
+            }
           }
+        } catch (e) {
+          warnings.push(sName + ' · chưa xuất VAT: ' + String(e && e.message || e));
         }
 
-        perStore.push((storeName[su] || su).slice(0, 24) +
-          ': sửa/hủy=' + sedRes.rows.length + ' · HĐ đã xuất=' + vatRes.rows.length + ' · chưa xuất=' + nsvRes.rows.length);
+        perStore.push(sName.slice(0, 24) + ': sửa/hủy=' + sedN + ' · HĐ đã xuất=' + vatN + ' · chưa xuất=' + nsvN);
+      }
+
+      // Toàn bộ cửa hàng đều lỗi ở MỌI endpoint -> coi như hỏng thật sự
+      if (warnings.length >= storeList.length * 3) {
+        return saveResult({ error: (warnings[0] || 'Không gọi được API') + (storeList.length > 1 ? ' (và các cơ sở khác)' : '') });
       }
 
       let note = 'Cơ sở quét (' + storeList.length + '):\n' + perStore.join('\n');
@@ -221,6 +265,7 @@
       if (debugSedKeys) note += '\n' + debugSedKeys;
       if (debugNsvKeys) note += '\n' + debugNsvKeys;
       if (!detectedCancelField && sedTotal > 0) note += '\n⚠️ Chưa dò được field "đơn hủy" — đang tính CẢ đơn sửa lẫn hủy.';
+      if (warnings.length) note += '\n⚠️ Lỗi một phần (' + warnings.length + '):\n' + warnings.join('\n');
 
       await saveResult({
         time: Date.now(),
@@ -230,6 +275,7 @@
         invoiceCount: issuedTotal,
         overIssued,
         missing,
+        warnings,
         debugSedKeys: note,
       });
     } catch (e) {

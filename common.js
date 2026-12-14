@@ -71,10 +71,16 @@ function iposRibbonInfo(result) {
   if (!result) return { color: IPOS_COL.idle, text: '🔎 Đối soát VAT: chưa chạy' };
   if (result.error) return { color: IPOS_COL.bad, text: '⚠ Đối soát VAT: lỗi' };
   const o = (result.overIssued || []).length, m = (result.missing || []).length;
-  if (o === 0 && m === 0) return { color: IPOS_COL.ok, text: '✓ Vừa vặn ' + (result.invoiceCount || 0) + ' hóa đơn' };
-  if (o > 0 && m > 0) return { color: IPOS_COL.bad, text: '🚨 Dư ' + o + ' · sót ' + m + ' hóa đơn' };
-  if (o > 0) return { color: IPOS_COL.bad, text: '🚨 Có ' + o + ' hóa đơn dư' };
-  return { color: IPOS_COL.warn, text: '⚠ Có ' + m + ' hóa đơn sót' };
+  const partial = result.warnings && result.warnings.length;
+  if (o === 0 && m === 0) {
+    return partial
+      ? { color: IPOS_COL.warn, text: '⚠ Chưa đủ dữ liệu (API lỗi)' }
+      : { color: IPOS_COL.ok, text: '✓ Vừa vặn ' + (result.invoiceCount || 0) + ' hóa đơn' };
+  }
+  const suffix = partial ? ' ⚠' : '';
+  if (o > 0 && m > 0) return { color: IPOS_COL.bad, text: '🚨 Dư ' + o + ' · sót ' + m + ' hóa đơn' + suffix };
+  if (o > 0) return { color: IPOS_COL.bad, text: '🚨 Có ' + o + ' hóa đơn dư' + suffix };
+  return { color: IPOS_COL.warn, text: '⚠ Có ' + m + ' hóa đơn sót' + suffix };
 }
 
 // Vẽ ribbon + nội dung overlay. result = object hoặc null.
@@ -106,6 +112,11 @@ function iposRenderBanner(result, ctx) {
   if (result && !result.error) {
     html += '<div style="font-size:12px;color:#666;margin:8px 0">📅 Dữ liệu: <b>' + iposEsc(result.rangeText || '') + '</b> · ' +
       (result.storesCount || 0) + ' cơ sở · chạy lúc ' + iposEsc(iposFmtDate(result.time)) + '</div>';
+    if (result.warnings && result.warnings.length) {
+      html += '<div style="margin:8px 0;padding:8px 10px;background:#fcf0d6;border:1px solid #e3b95a;border-radius:6px;color:#7a5200;font-size:12px">' +
+        '⚠️ Kết quả CHƯA đầy đủ — ' + result.warnings.length + ' lỗi khi gọi API (có thể do iPOS lỗi tạm thời). Thử bấm <b>↻ Chạy</b> lại.<br>' +
+        iposEsc(result.warnings.slice(0, 6).join(' | ')) + (result.warnings.length > 6 ? ' …' : '') + '</div>';
+    }
   }
 
   if (!result) {
